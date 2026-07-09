@@ -4,3 +4,4 @@
 [submodule "GenshinData"]
 	path = GenshinData
 	url = https://gitlab.com/Dimbreath/AnimeGameData.git
+    shallow = true
