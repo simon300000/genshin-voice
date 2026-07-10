@@ -9,11 +9,11 @@ Last update at `2026-07-10`
 
 `157786` wavs
 
-`7329` without speaker (5%)
+`1044` without speaker (1%)
 
-`12227` without transcription (8%)
+`9458` without transcription (6%)
 
-`4905` without inGameFilename (3%)
+`241` without inGameFilename (0%)
 <!-- STATS_END -->
 
 ## Dataset Details
