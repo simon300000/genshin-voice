@@ -1,5 +1,5 @@
 import { join, basename } from 'path'
-import { writeFile, copyFile, mkdir, rm } from 'fs/promises'
+import { writeFile } from 'fs/promises'
 
 import { encodeFNV64, findJSON, findWAV, readJSON, readJSONs, readTextMap, updateStats, copyReadme } from './hoyo-voice-extractor/index.js'
 
@@ -12,12 +12,12 @@ const TEXT_MAP_MAP = {
 
 const LANGUAGES = Object.keys(TEXT_MAP_MAP) as Array<keyof typeof TEXT_MAP_MAP>
 
-const WAV_PATH = 'result/wav'
-const WAV_DESTINATION = 'genshin-voice-wav/wavs'
+const RESULT_PATH = process.env.VOICE_RESULT_PATH || join(import.meta.dirname, 'result')
+const WAV_PATH = join(RESULT_PATH, 'wav')
 
 const voiceMap = {} as Record<string, Voice>
 const dialogMap = new Map<number, Dialog>()
-const npcNameHashMap = new Map<string, number>()
+const npcMap = new Map<string, { nameTextMapHash: number, alias: string, avatarID: number }>()
 
 const convertOldVoice = (oldVoice: OldVoice | GoodVoice): GoodVoice => {
   if ('guid' in oldVoice) {
@@ -58,11 +58,70 @@ const readVoiceMap = async (maps: VoiceMap) => {
   }
 }
 
-const readTalk = async (talk: Talk | {}) => {
+// Recent game data stores most voice entries in BinOutput/Voice/Items with
+// obfuscated field names instead of the public `sourceNames` shape above.
+// The fields below are the decoded equivalents of sourceFileName, trigger,
+// and trigger argument in the current client data.
+const readObfuscatedVoiceMap = async (maps: ObfuscatedVoiceMap) => {
+  for (const voice of Object.values(maps)) {
+    if (!voice || typeof voice !== 'object' || !Array.isArray(voice.BCNMCOBNGJB)) {
+      continue
+    }
+    const { BNCPBCFLDNL, IEIJJNGJDID } = voice
+    if (!Number.isInteger(BNCPBCFLDNL) || !isGameTrigger(IEIJJNGJDID)) {
+      continue
+    }
+    const gameTriggerArgs = BNCPBCFLDNL as number
+    const gameTrigger = IEIJJNGJDID
+    for (const source of voice.BCNMCOBNGJB) {
+      const sourceFileName = source.KFPDDPCDHJO
+      if (typeof sourceFileName !== 'string' || !sourceFileName.endsWith('.wem')) {
+        continue
+      }
+      for (const language of LANGUAGES) {
+        const wavName = `${encodeFNV64(`${language}\\${sourceFileName}`)}.wav`
+        const voiceData = voiceMap[wavName]
+        if (!voiceData) {
+          continue
+        }
+        voiceData.inGameFilename ||= sourceFileName
+        voiceData.language ||= language
+        if (!voiceData.voiceConfigs.some(config => config.gameTrigger === gameTrigger && config.gameTriggerArgs === gameTriggerArgs)) {
+          voiceData.voiceConfigs.push({ gameTrigger, gameTriggerArgs, avatarName: '' })
+        }
+      }
+    }
+  }
+}
+
+const isGameTrigger = (value: unknown): value is GameTrigger =>
+  value === 'Fetter' || value === 'Dialog' || value === 'Card' || value === 'DungeonReminder'
+
+const readTalk = async (talk: Talk | ObfuscatedTalk | {}) => {
   if ('dialogList' in talk) {
-    const { dialogList } = talk
-    for (const { id, ...dialog } of dialogList) {
+    for (const { id, ...dialog } of talk.dialogList) {
       dialogMap.set(id, { id, ...dialog })
+    }
+  } else if ('GDDPNNHLGBL' in talk) {
+    for (const dialog of talk.GDDPNNHLGBL) {
+      const roleID = dialog.EENIFNIGHCH._roleId
+      dialogMap.set(dialog.ANKFNLMKOII, {
+        id: dialog.ANKFNLMKOII,
+        nextDialogs: [],
+        talkRole: {
+          type: dialog.EENIFNIGHCH._type,
+          id: roleID ? String(roleID) : undefined,
+          _id: dialog.EENIFNIGHCH._id || undefined
+        },
+        talkContentTextMapHash: dialog.DMIFDJDEFAL,
+        talkAssetPath: '',
+        talkAssetPathAlter: '',
+        talkAudioName: '',
+        actionBefore: '',
+        actionWhile: '',
+        actionAfter: '',
+        optionIcon: ''
+      })
     }
   }
 }
@@ -70,14 +129,9 @@ const readTalk = async (talk: Talk | {}) => {
 const readNPCJSON = async (filePath: string) => {
   const json = await readJSON<NPCConfig>(filePath)
   for (const npc of json) {
-    const { nameTextMapHash, id } = npc
-    npcNameHashMap.set(String(id), nameTextMapHash)
+    const { nameTextMapHash, alias, avatarID, id } = npc
+    npcMap.set(String(id), { nameTextMapHash, alias, avatarID })
   }
-}
-
-const subDirs = (wav: string) => {
-  const name = wav.split('.').join('')
-  return `${name.slice(0, 2)}/${name.slice(2, 4)}`
 }
 
 console.log('Reading result/wav...')
@@ -85,7 +139,7 @@ console.log('Reading result/wav...')
 for (const wav of await findWAV(WAV_PATH)) {
   voiceMap[basename(wav)] = {
     inGameFilename: '',
-    filename: basename(wav),
+    filename: wav,
     language: '',
     transcription: '',
     speaker: '',
@@ -103,6 +157,12 @@ console.log('Reading GenshinData/BinOutput/Voice...')
 const voiceJSON = await findJSON('GenshinData/BinOutput/Voice')
 const voiceMaps = await readJSONs<VoiceMap>(voiceJSON)
 voiceMaps.forEach(readVoiceMap)
+
+console.log('Reading GenshinData/BinOutput/Voice/Items...')
+
+const obfuscatedVoiceJSON = await findJSON('GenshinData/BinOutput/Voice/Items')
+const obfuscatedVoiceMaps = await readJSONs<ObfuscatedVoiceMap>(obfuscatedVoiceJSON)
+obfuscatedVoiceMaps.forEach(readObfuscatedVoiceMap)
 
 console.log('Reading GenshinData/BinOutput/Talk...')
 
@@ -123,6 +183,7 @@ const avatarExcelConfigData = await readJSON<AvatarExcelConfig>('GenshinData/Exc
 const avatarExcelConfig = Object.fromEntries(avatarExcelConfigData.filter(({ useType }) => useType === 'AVATAR_FORMAL').map(({ id, nameTextMapHash, iconName }) => [iconName.replace('UI_AvatarIcon', 'ConfigAvatar'), { id, nameTextMapHash }]))
 const avatarConfigKeys = Object.keys(avatarExcelConfig)
 const avatarIdNameHashMap = Object.fromEntries(Object.values(avatarExcelConfig).map(({ id, nameTextMapHash }) => [id, nameTextMapHash]))
+const avatarNameMap = Object.fromEntries(avatarExcelConfigData.map(({ id, iconName }) => [id, iconName.replace('UI_AvatarIcon_', '')]))
 
 console.log('Reading GenshinData/BinOutput/Avatar...')
 
@@ -131,7 +192,39 @@ const avatarConfigs = await Promise.all(avatarConfigKeys.map(async k => [k, awai
   return undefined as any as AvatarConfig
 })] as const))
 // TODO: Fix reader
-const avatarConfigMap = Object.fromEntries(avatarConfigs.filter(([, v]) => v).map(([k, v]) => [v.audio.voiceSwitch.text.toLowerCase(), k]))
+const avatarConfigMap = Object.fromEntries(avatarConfigs.flatMap(([key, avatar]) => {
+  const voiceSwitch = avatar?.audio?.voiceSwitch?.text
+  return voiceSwitch ? [[voiceSwitch.toLowerCase(), key]] : []
+}))
+
+// Most obfuscated Dialog records do not retain a talk-role ID.  Their source
+// filename still has a stable `VO_<internal name>` directory, though.  Only
+// use it when it resolves exactly to a game-provided display name.
+const normalizeVoiceName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+const speakerNameMap = new Map<string, string>()
+for (const name of Object.values(textMaps['English(US)'])) {
+  if (/^[A-Za-z][A-Za-z .'-]{1,40}$/.test(name)) {
+    speakerNameMap.set(normalizeVoiceName(name), name)
+  }
+}
+for (const npc of npcMap.values()) {
+  const name = textMaps['English(US)'][npc.nameTextMapHash]
+  if (name && npc.alias) {
+    speakerNameMap.set(normalizeVoiceName(npc.alias), name)
+  }
+}
+for (const [voiceSwitch, avatar] of Object.entries(avatarConfigMap)) {
+  const nameHash = avatarExcelConfig[avatar]?.nameTextMapHash
+  const name = nameHash && textMaps['English(US)'][nameHash]
+  if (name) {
+    speakerNameMap.set(normalizeVoiceName(voiceSwitch), name)
+  }
+}
+
+const speakerFromFilename = (filename: string) => {
+  const voiceDirectory = filename.match(/\\VO_([^\\]+)\\/i)?.[1]
+  return voiceDirectory ? speakerNameMap.get(normalizeVoiceName(voiceDirectory)) || '' : ''
+}
 
 console.log('Reading GenshinData/ExcelBinOutput/FettersExcelConfigData.json')
 
@@ -158,6 +251,7 @@ console.log('Matching...')
 
 for (const voice of Object.values(voiceMap)) {
   const { language, voiceConfigs } = voice
+  voice.speaker ||= speakerFromFilename(voice.inGameFilename)
   if (!language) {
     continue
   }
@@ -181,9 +275,11 @@ for (const voice of Object.values(voiceMap)) {
       if (type) {
         voice.talkRoleType = type
         if (type === 'TALK_ROLE_NPC') {
-          const npc = npcNameHashMap.get(talkRoleID)
+          const npc = npcMap.get(talkRoleID)
           if (npc) {
-            const newSpeaker = textMaps['English(US)'][npc]
+            const newSpeaker = textMaps['English(US)'][npc.nameTextMapHash]
+              || avatarNameMap[npc.avatarID]
+              || (!/^Npc\d+$/i.test(npc.alias) ? npc.alias : '')
             voice.speaker = newSpeaker || voice.speaker
           }
         }
@@ -255,36 +351,11 @@ await writeFile('result.json', JSON.stringify(voiceMap))
 
 await updateStats(voiceMap, 'readme.md')
 
-console.log('Removing old dataset...')
-
-await rm(WAV_DESTINATION, { recursive: true, force: true })
-
-console.log('Creating directories...')
-
-const dirs = new Set<string>()
-for (const wav of Object.keys(voiceMap)) {
-  dirs.add(subDirs(wav))
-}
-
-for (const dir of dirs) {
-  await mkdir(join(WAV_DESTINATION, dir), { recursive: true })
-}
-
-console.log('Copying files to dataset...')
-
-const copyPromise = []
-for (const wav of await findWAV(WAV_PATH)) {
-  const filename = basename(wav)
-  copyPromise.push(copyFile(wav, join(WAV_DESTINATION, subDirs(filename), filename)))
-}
-
-await Promise.all(copyPromise)
-
 const metadata = Object.entries(voiceMap)
-  .map(([wav, { transcription, language, speaker, talkRoleType: speaker_type, voiceConfigs, inGameFilename }]) => {
+  .map(([, { filename, transcription, language, speaker, talkRoleType: speaker_type, voiceConfigs, inGameFilename }]) => {
     const [{ gameTrigger = '' } = {}] = voiceConfigs
     return JSON.stringify({
-      file_name: `wavs/${subDirs(wav)}/${wav}`,
+      filename,
       transcription,
       language,
       speaker,
@@ -297,8 +368,7 @@ const metadata = Object.entries(voiceMap)
   .sort()
   .join('\n')
 
-await writeFile('metadata.jsonl', metadata)
-await copyFile('metadata.jsonl', 'genshin-voice-wav/metadata.jsonl')
+await writeFile(join(RESULT_PATH, 'metadata.jsonl'), metadata)
 
 const huggingfaceMetadata = `---
 task_categories:
@@ -313,7 +383,7 @@ language:
 pretty_name: Genshin Voice
 ---`
 
-await copyReadme('readme.md', 'genshin-voice-wav/README.md', huggingfaceMetadata)
+await copyReadme('readme.md', join(RESULT_PATH, 'README.md'), huggingfaceMetadata)
 
 type GameTrigger = 'Fetter' | 'Dialog' | 'Card' | 'DungeonReminder'
 
@@ -367,7 +437,7 @@ type Dialog = {
   id: number
   nextDialogs: number[]
   talkRole: {
-    type: 'TALK_ROLE_NPC'
+    type: string
     _id?: string
     id?: string
   }
@@ -387,7 +457,31 @@ type Talk = {
   dialogList: Dialog[]
 }
 
+type ObfuscatedTalk = {
+  GDDPNNHLGBL: {
+    ANKFNLMKOII: number
+    DMIFDJDEFAL: number
+    EENIFNIGHCH: {
+      _id: string
+      _roleId: number
+      _type: string
+    }
+  }[]
+}
+
 type VoiceMap = Record<string, OldVoice | GoodVoice | string>
+
+type ObfuscatedVoiceSource = {
+  KFPDDPCDHJO?: string
+}
+
+type ObfuscatedVoice = {
+  BCNMCOBNGJB?: ObfuscatedVoiceSource[]
+  BNCPBCFLDNL?: number
+  IEIJJNGJDID?: string
+}
+
+type ObfuscatedVoiceMap = Record<string, ObfuscatedVoice>
 
 type NPC = {
   jsonName: string
@@ -400,6 +494,7 @@ type NPC = {
   actionIdList: string[]
   uniqueBodyId: number
   id: number
+  avatarID: number
   nameTextMapHash: number
   prefabPathHash: number
   campID: number
