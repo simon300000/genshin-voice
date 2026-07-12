@@ -1,7 +1,8 @@
 {
   "scripts": {
-    "build": "npx tsc -b",
-    "watch": "npx tsc -b -w",
+    "build": "npm run build:extractor-tools && npx tsc -b hoyo-voice-extractor/tsconfig.json tsconfig.json",
+    "build:extractor-tools": "node scripts/build-extractor-tools.mjs",
+    "watch": "npx tsc -b -w hoyo-voice-extractor/tsconfig.json tsconfig.json",
     "export": "node index.js",
     "update": "node update.js"
   },

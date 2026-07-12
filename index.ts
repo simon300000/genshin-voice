@@ -2,8 +2,8 @@ import { join } from 'path'
 
 import { checkResultFolder, unpackPCKs } from './hoyo-voice-extractor/index.js'
 
-const PCK_SOURCE = join(import.meta.dirname, 'AudioAssets')
-const RESULT = join(import.meta.dirname, 'result')
+const PCK_SOURCE = process.env.VOICE_SOURCE_PATH || join(import.meta.dirname, 'AudioAssets')
+const RESULT = process.env.VOICE_RESULT_PATH || join(import.meta.dirname, 'result')
 const WEM_PATH = join(RESULT, 'wem')
 const WAV_PATH = join(RESULT, 'wav')
 

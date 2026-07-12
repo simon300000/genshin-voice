@@ -3,5 +3,5 @@
 	url = https://github.com/simon300000/hoyo-voice-extractor.git
 [submodule "GenshinData"]
 	path = GenshinData
-	url = https://gitlab.com/Dimbreath/AnimeGameData.git
-    shallow = true
+	url = https://gitlab.com/Dimbreath/animegamedata2.git
+	shallow = true

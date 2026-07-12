@@ -2,7 +2,7 @@ import json
 from datasets import Dataset, Audio
 from huggingface_hub import HfApi
 
-audioFolderDir = 'genshin-voice-wav/'
+audioFolderDir = 'result/'
 
 api = HfApi()
 
@@ -28,7 +28,7 @@ with open(audioFolderDir+ 'metadata.jsonl', 'r', encoding='utf-8') as json_file:
 print('Creating dataset')
 
 dataset = Dataset.from_dict({
-    "audio": [audioFolderDir + voice['file_name'] for voice in voiceList],
+    "audio": [voice['filename'] for voice in voiceList],
     "transcription": [voice['transcription'] for voice in voiceList],
     "language": [voice['language'] for voice in voiceList],
     "speaker": [voice['speaker'] for voice in voiceList],
