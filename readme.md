@@ -110,6 +110,8 @@ The dataset contains official annotations from the game, including language, spe
 
 Annotations are incomplete. Some voice lines are missing speaker names and transcriptions.
 
+Annotations are not guaranteed to be completely accurate.
+
 Speakers and transcriptions may contain markups and placeholders: `#<color=#37FFFF>パイモン：</color>{NICKNAME}、すごく怖い悪夢を見たことってあるか？\\n<color=#37FFFF>{NICKNAME}：...`
 
 ### Recommendations
