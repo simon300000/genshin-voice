@@ -121,7 +121,3 @@ Speaker names can be partially inferred from the ingame filenames.
 ## Licensing Information
 
 Copyright © COGNOSPHERE. All Rights Reserved.
-
-## More Information
-
-I can upload wav files on demand.
