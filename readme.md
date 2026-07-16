@@ -5,15 +5,15 @@ Genshin Voice is a dataset of voice lines from the popular game [Genshin Impact]
 Hugging Face 🤗  [Genshin-Voice](https://huggingface.co/datasets/simon3000/genshin-voice)
 
 <!-- STATS -->
-Last update at `2026-07-10`
+Last update at `2026-07-16`
 
-`157786` wavs
+`630912` wavs
 
-`1044` without speaker (1%)
+`4292` without speaker (1%)
 
-`9458` without transcription (6%)
+`37545` without transcription (6%)
 
-`241` without inGameFilename (0%)
+`1084` without inGameFilename (0%)
 <!-- STATS_END -->
 
 ## Dataset Details

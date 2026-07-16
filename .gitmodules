@@ -5,3 +5,6 @@
 	path = GenshinData
 	url = https://gitlab.com/Dimbreath/animegamedata2.git
 	shallow = true
+[submodule "HoyoDown"]
+	path = HoyoDown
+	url = https://github.com/simon300000/HoyoDown.git
