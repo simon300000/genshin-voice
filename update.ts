@@ -59,7 +59,7 @@ const readVoiceMap = async (maps: VoiceMap) => {
           const wavName = `${hash}.wav`
           const voiceData = voiceMap[wavName]
           if (voiceData) {
-            voiceData.inGameFilename = sourceFileName
+            voiceData.inGameFilename = fileName
             voiceData.language = language
             voiceData.guid = voiceData.guid || guid
             voiceMap[wavName].voiceConfigs.push({ gameTrigger, gameTriggerArgs, avatarName })
@@ -96,7 +96,7 @@ const readObfuscatedVoiceMap = async (maps: ObfuscatedVoiceMap) => {
         if (!voiceData) {
           continue
         }
-        voiceData.inGameFilename ||= sourceFileName
+        voiceData.inGameFilename ||= `${language}\\${sourceFileName}`
         voiceData.language ||= language
         if (!voiceData.voiceConfigs.some(config => config.gameTrigger === gameTrigger && config.gameTriggerArgs === gameTriggerArgs)) {
           voiceData.voiceConfigs.push({ gameTrigger, gameTriggerArgs, avatarName: '' })
@@ -135,7 +135,7 @@ const readNewVoiceFormats = async (maps: NewFormatVoiceMap) => {
           const wavName = `${encodeFNV64(`${language}\\${sourceFileName}`)}.wav`
           const voiceData = voiceMap[wavName]
           if (!voiceData) continue
-          voiceData.inGameFilename ||= sourceFileName
+          voiceData.inGameFilename ||= `${language}\\${sourceFileName}`
           voiceData.language ||= language
           voiceData.guid ||= typeof guidVal === 'string' ? guidVal : ''
           if (!voiceData.voiceConfigs.some(config => config.gameTrigger === gameTrigger && config.gameTriggerArgs === gameTriggerArgs)) {
