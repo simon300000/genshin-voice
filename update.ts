@@ -106,11 +106,12 @@ const readObfuscatedVoiceMap = async (maps: ObfuscatedVoiceMap) => {
   }
 }
 
-// Four additional obfuscated voice config formats found in Voice/Items/.
+// Additional obfuscated voice config formats found in Voice/Items/.
 // Each uses different field names for the same logical structure:
 //   source array → sourceFileName, trigger type, trigger args, guid
 const readNewVoiceFormats = async (maps: NewFormatVoiceMap) => {
   const formats = [
+    { array: 'BOICINMJKCP', file: 'IKNGALOCDCK', trigger: 'PKPBCKFKHEE', args: 'MHDDLMLPIBB', guid: 'AIFHPAAHJOC' },
     { array: 'JKDJFGBGOEB', file: 'DCIHFJLBLAP', trigger: 'BHOKINENJBN', args: 'MEDGFBMLDDK', guid: 'ABAEBGLPCIK' },
     { array: 'NEJBKIJIBHJ', file: 'NKPOOPONEHG', trigger: 'JOMDCMBGNMB', args: 'BKGHEBIGJNC', guid: 'DPNKFDDEGNE' },
     { array: 'JKHGLBHOKIC', file: 'BJDAJEKPCFP', trigger: 'HPIPCKOOMLL', args: 'HEKJMGHIJBM', guid: 'OABIOOILAJO' },
@@ -152,7 +153,7 @@ const isGameTrigger = (value: unknown): value is GameTrigger =>
   || value === 'Costume' || value === 'JoinTeam' || value === 'Gacha' || value === 'WeatherMonologue'
   || value === 'AnimatorEvent'
 
-const readTalk = async (talk: Talk | ObfuscatedTalk | {}) => {
+const readTalk = async (talk: Talk | ObfuscatedTalk | NewObfuscatedTalk | {}) => {
   if ('dialogList' in talk) {
     for (const { id, ...dialog } of talk.dialogList) {
       dialogMap.set(id, { id, ...dialog })
@@ -170,6 +171,28 @@ const readTalk = async (talk: Talk | ObfuscatedTalk | {}) => {
         },
         talkContentTextMapHash: dialog.DMIFDJDEFAL,
         talkRoleNameTextMapHash: dialog.GBLIAGAIAAK || undefined,
+        talkAssetPath: '',
+        talkAssetPathAlter: '',
+        talkAudioName: '',
+        actionBefore: '',
+        actionWhile: '',
+        actionAfter: '',
+        optionIcon: ''
+      })
+    }
+  } else if ('PFALHAKIILD' in talk) {
+    for (const dialog of talk.PFALHAKIILD) {
+      const roleID = dialog.LFGCLNLPAPB._roleId
+      dialogMap.set(dialog.OIFGMOHKPOI, {
+        id: dialog.OIFGMOHKPOI,
+        nextDialogs: dialog.KMLAFCBMFEI || [],
+        talkRole: {
+          type: dialog.LFGCLNLPAPB._type,
+          id: roleID ? String(roleID) : undefined,
+          _id: dialog.LFGCLNLPAPB._id || undefined
+        },
+        talkContentTextMapHash: dialog.OACNIBLFFDI,
+        talkRoleNameTextMapHash: dialog.ACCOJJPKFCN || undefined,
         talkAssetPath: '',
         talkAssetPathAlter: '',
         talkAudioName: '',
@@ -204,7 +227,11 @@ const readNPCJSON = async (filePath: string) => {
 
 console.log('Reading result/wav...')
 
-for (const wav of await findWAV(WAV_PATH)) {
+const wavs = (await findWAV(WAV_PATH)).sort((left, right) =>
+  basename(left).localeCompare(basename(right)) || left.localeCompare(right)
+)
+
+for (const wav of wavs) {
   voiceMap[basename(wav)] = {
     inGameFilename: '',
     filename: wav,
@@ -243,7 +270,7 @@ readDialogExcel(await readJSON<DialogExcelConfig>('GenshinData/ExcelBinOutput/Di
 console.log('Reading GenshinData/BinOutput/Talk...')
 
 const talkJSON = await findJSON('GenshinData/BinOutput/Talk')
-const talks = await readJSONs<Talk | {}>(talkJSON)
+const talks = await readJSONs<Talk | ObfuscatedTalk | NewObfuscatedTalk | {}>(talkJSON)
 talks.forEach(readTalk)
 
 console.log('Reading GenshinData/TextMap...')
@@ -538,7 +565,6 @@ const metadata = Object.entries(voiceMap)
       voiceConfigs
     })
   })
-  .sort()
   .join('\n')
 
 await writeFile(join(RESULT_PATH, 'metadata.jsonl'), metadata)
@@ -641,6 +667,20 @@ type ObfuscatedTalk = {
       _roleId: number
       _type: string
     }
+  }[]
+}
+
+type NewObfuscatedTalk = {
+  PFALHAKIILD: {
+    OIFGMOHKPOI: number
+    KMLAFCBMFEI: number[]
+    LFGCLNLPAPB: {
+      _id: string
+      _roleId: number
+      _type: string
+    }
+    OACNIBLFFDI: number
+    ACCOJJPKFCN: number
   }[]
 }
 
