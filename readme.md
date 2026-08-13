@@ -6,16 +6,18 @@ Hugging Face 🤗  [Genshin-Voice](https://huggingface.co/datasets/simon3000/gen
 
 ModelScope [Genshin-Voice](https://modelscope.cn/datasets/simono/genshin-voice)
 
+Per-speaker downloads are grouped by language and ZIP size. Browse every archive in the [ZIP index](speaker-archives/README.md).
+
 <!-- STATS -->
-Last update at `2026-07-16`
+Last update at `2026-08-13`
 
-`630912` wavs
+`654252` wavs
 
-`4292` without speaker (1%)
+`7291` without speaker (1%)
 
-`37545` without transcription (6%)
+`52693` without transcription (8%)
 
-`1084` without inGameFilename (0%)
+`1088` without inGameFilename (0%)
 <!-- STATS_END -->
 
 ## Dataset Details

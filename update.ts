@@ -30,6 +30,7 @@ const voiceMap = {} as Record<string, Voice>
 const dialogMap = new Map<number, Dialog>()
 const npcMap = new Map<string, { nameTextMapHash: number, alias: string, avatarID: number }>()
 const normalizeVoiceName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
+const normalizeSpeaker = (value: string) => value.replaceAll('"', '')
 
 const convertOldVoice = (oldVoice: OldVoice | GoodVoice): GoodVoice => {
   if ('guid' in oldVoice) {
@@ -543,6 +544,10 @@ for (const voice of Object.values(voiceMap)) {
       }
     }
   }
+}
+
+for (const voice of Object.values(voiceMap)) {
+  voice.speaker = normalizeSpeaker(voice.speaker)
 }
 
 console.log('Writing result.json')

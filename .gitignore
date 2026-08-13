@@ -134,3 +134,5 @@ dist
 /__pycache__
 result/metadata.jsonl
 result/README.md
+result/speaker-archives/
+/.scratch
