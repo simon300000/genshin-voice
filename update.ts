@@ -433,7 +433,17 @@ const gcgTutorialTextHashMap = Object.fromEntries(gcgTutorialTextExcelConfigData
 
 console.log('Reading GenshinData/ExcelBinOutput/ReminderExcelConfigData.json')
 const reminderExcelConfigData = await readJSON<ReminderExcelConfigData>('GenshinData/ExcelBinOutput/ReminderExcelConfigData.json')
-const reminderTextHashMap = Object.fromEntries(reminderExcelConfigData.map(({ id, BPKEKEBFEIG: contentTextMapHash, POJENBHKMAD: speakerTextMapHash }) => [id, { speakerTextMapHash, contentTextMapHash }]))
+const reminderTextHashMap = Object.fromEntries(reminderExcelConfigData.map(({
+  id,
+  BPKEKEBFEIG: oldContentTextMapHash,
+  POJENBHKMAD: oldSpeakerTextMapHash,
+  KNLCFFIONAH: contentTextMapHash,
+  GBINHFPCCLJ: speakerTextMapHash
+}) => [id, {
+  // The logical fields are unchanged; only their obfuscated names rotated in 7.0.
+  contentTextMapHash: contentTextMapHash ?? oldContentTextMapHash,
+  speakerTextMapHash: speakerTextMapHash ?? oldSpeakerTextMapHash
+}]))
 
 console.log('Matching...')
 
@@ -528,6 +538,9 @@ for (const voice of Object.values(voiceMap)) {
       const reminder = reminderTextHashMap[gameTriggerArgs]
       if (reminder) {
         const { speakerTextMapHash, contentTextMapHash } = reminder
+        if (typeof speakerTextMapHash !== 'number' || typeof contentTextMapHash !== 'number') {
+          continue
+        }
         // Medium TextMaps are the primary source for reminder text, but
         // many hashes only exist in the full TextMap.  Fall back to the
         // ordinary textMaps when reminderTextMaps has no entry.
@@ -765,8 +778,10 @@ type GCGTutorialTextExcelConfigData = {
 
 type ReminderExcelConfigData = {
   id: number
-  BPKEKEBFEIG: number
-  POJENBHKMAD: number
+  BPKEKEBFEIG?: number
+  POJENBHKMAD?: number
+  KNLCFFIONAH?: number
+  GBINHFPCCLJ?: number
 }[]
 
 type DialogExcelConfig = (Omit<Dialog, 'id'> & {

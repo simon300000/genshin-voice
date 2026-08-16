@@ -9,13 +9,13 @@ ModelScope [Genshin-Voice](https://modelscope.cn/datasets/simono/genshin-voice)
 Per-speaker downloads are grouped by language and ZIP size. Browse every archive in the [ZIP index](speaker-archives/README.md).
 
 <!-- STATS -->
-Last update at `2026-08-13`
+Last update at `2026-08-16`
 
 `654252` wavs
 
-`7291` without speaker (1%)
+`5151` without speaker (1%)
 
-`52693` without transcription (8%)
+`39577` without transcription (6%)
 
 `1088` without inGameFilename (0%)
 <!-- STATS_END -->
