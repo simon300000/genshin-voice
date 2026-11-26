@@ -1,5 +1,7 @@
 import { join, basename } from 'path'
-import { writeFile } from 'fs/promises'
+import { copyFile, writeFile } from 'fs/promises'
+import { reminderHashes, beyondVoiceSwitch, currentVoiceFormat, currentVoiceArgument, currentTalkDialogs, selectAvatarVoiceRows, avatarSpeakerLabel, type CurrentTalk } from './voice-schema.js'
+import { restorePreviousAudioAliases, type AudioAliasProvenance } from './previous-audio-alias.js'
 
 import { encodeFNV64, findJSON, findWAV, readJSON, readJSONs, readTextMap, updateStats, copyReadme } from './hoyo-voice-extractor/index.js'
 
@@ -25,6 +27,8 @@ const LANGUAGES = Object.keys(TEXT_MAP_MAP) as Array<keyof typeof TEXT_MAP_MAP>
 
 const RESULT_PATH = process.env.VOICE_RESULT_PATH || join(import.meta.dirname, 'result')
 const WAV_PATH = join(RESULT_PATH, 'wav')
+const RESULT_JSON_PATH = process.env.VOICE_RESULT_PATH ? join(RESULT_PATH, 'result.json') : 'result.json'
+const README_PATH = process.env.VOICE_RESULT_PATH ? join(RESULT_PATH, 'README.md') : 'readme.md'
 
 const voiceMap = {} as Record<string, Voice>
 const dialogMap = new Map<number, Dialog>()
@@ -112,6 +116,7 @@ const readObfuscatedVoiceMap = async (maps: ObfuscatedVoiceMap) => {
 //   source array → sourceFileName, trigger type, trigger args, guid
 const readNewVoiceFormats = async (maps: NewFormatVoiceMap) => {
   const formats = [
+    currentVoiceFormat,
     { array: 'BOICINMJKCP', file: 'IKNGALOCDCK', trigger: 'PKPBCKFKHEE', args: 'MHDDLMLPIBB', guid: 'AIFHPAAHJOC' },
     { array: 'JKDJFGBGOEB', file: 'DCIHFJLBLAP', trigger: 'BHOKINENJBN', args: 'MEDGFBMLDDK', guid: 'ABAEBGLPCIK' },
     { array: 'NEJBKIJIBHJ', file: 'NKPOOPONEHG', trigger: 'JOMDCMBGNMB', args: 'BKGHEBIGJNC', guid: 'DPNKFDDEGNE' },
@@ -124,7 +129,8 @@ const readNewVoiceFormats = async (maps: NewFormatVoiceMap) => {
       const sourceList = (voice as Record<string, unknown>)[array]
       if (!Array.isArray(sourceList)) continue
       const triggerVal = (voice as Record<string, unknown>)[trigger]
-      const argsVal = (voice as Record<string, unknown>)[args]
+      // 7.1 omits zero-valued arguments, including authored AnimatorEvent records.
+      const argsVal = array === currentVoiceFormat.array ? currentVoiceArgument(voice) : (voice as Record<string, unknown>)[args]
       if (!isGameTrigger(triggerVal) || !Number.isInteger(argsVal)) continue
       const gameTriggerArgs = argsVal as number
       const gameTrigger = triggerVal
@@ -154,10 +160,18 @@ const isGameTrigger = (value: unknown): value is GameTrigger =>
   || value === 'Costume' || value === 'JoinTeam' || value === 'Gacha' || value === 'WeatherMonologue'
   || value === 'AnimatorEvent'
 
-const readTalk = async (talk: Talk | ObfuscatedTalk | NewObfuscatedTalk | {}) => {
+const readTalk = async (talk: Talk | ObfuscatedTalk | NewObfuscatedTalk | CurrentTalk | {}) => {
   if ('dialogList' in talk) {
     for (const { id, ...dialog } of talk.dialogList) {
       dialogMap.set(id, { id, ...dialog })
+    }
+  } else if ('PCIAMAFDDAA' in talk) {
+    for (const dialog of currentTalkDialogs(talk)) {
+      dialogMap.set(dialog.id, {
+        ...dialog,
+        talkAssetPath: '', talkAssetPathAlter: '', talkAudioName: '',
+        actionBefore: '', actionWhile: '', actionAfter: '', optionIcon: ''
+      })
     }
   } else if ('GDDPNNHLGBL' in talk) {
     for (const dialog of talk.GDDPNNHLGBL) {
@@ -285,16 +299,12 @@ await readNPCJSON('GenshinData/ExcelBinOutput/NpcExcelConfigData.json')
 console.log('Reading AvatarExcelConfigData.json')
 
 const avatarExcelConfigData = await readJSON<AvatarExcelConfig>('GenshinData/ExcelBinOutput/AvatarExcelConfigData.json')
-const avatarExcelConfig = Object.fromEntries(avatarExcelConfigData.filter(({ useType }) => useType === 'AVATAR_FORMAL').map(({ id, nameTextMapHash, iconName }) => [iconName.replace('UI_AvatarIcon', 'ConfigAvatar'), { id, nameTextMapHash }]))
+const fettersExcelConfigData = await readJSON<FettersExcelConfig>('GenshinData/ExcelBinOutput/FettersExcelConfigData.json')
+const voiceAvatars = selectAvatarVoiceRows(avatarExcelConfigData, new Set(fettersExcelConfigData.map(row => row.avatarId)))
+const avatarExcelConfig = Object.fromEntries(voiceAvatars.map(({ id, nameTextMapHash, iconName }) => [iconName.replace('UI_AvatarIcon', 'ConfigAvatar'), { id, nameTextMapHash }]))
 const avatarConfigKeys = Object.keys(avatarExcelConfig)
 const avatarIdNameHashMap = Object.fromEntries(Object.values(avatarExcelConfig).map(({ id, nameTextMapHash }) => [id, nameTextMapHash]))
 const avatarIdByEnglishName = new Map<string, number>()
-for (const { id, nameTextMapHash } of Object.values(avatarExcelConfig)) {
-  const name = textMaps['English(US)'][nameTextMapHash]
-  if (name) {
-    avatarIdByEnglishName.set(normalizeVoiceName(name), id)
-  }
-}
 const avatarNameMap = Object.fromEntries(avatarExcelConfigData.map(({ id, iconName }) => [id, iconName.replace('UI_AvatarIcon_', '')]))
 
 console.log('Reading GenshinData/BinOutput/Avatar...')
@@ -308,6 +318,17 @@ const avatarConfigMap = Object.fromEntries(avatarConfigs.flatMap(([key, avatar])
   const voiceSwitch = avatar?.audio?.voiceSwitch?.text
   return voiceSwitch ? [[voiceSwitch.toLowerCase(), key]] : []
 }))
+const avatarSpeakerNames = new Map<number, string>()
+avatarIdByEnglishName.clear()
+for (const [key, avatar] of Object.entries(avatarExcelConfig)) {
+  const displayName = textMaps['English(US)'][avatar.nameTextMapHash]
+  if (!displayName) continue
+  const ambiguous = Object.values(avatarExcelConfig).filter(row => textMaps['English(US)'][row.nameTextMapHash] === displayName).length > 1
+  const voiceSwitch = avatarConfigs.find(([configKey]) => configKey === key)?.[1]?.audio?.voiceSwitch?.text
+  const label = avatarSpeakerLabel(displayName, voiceSwitch, ambiguous)
+  avatarSpeakerNames.set(avatar.id, label)
+  avatarIdByEnglishName.set(normalizeVoiceName(label), avatar.id)
+}
 
 // Most obfuscated Dialog records do not retain a talk-role ID.  Their source
 // filename still has a stable `VO_<internal name>` directory, though.  Only
@@ -326,7 +347,7 @@ for (const npc of npcMap.values()) {
 }
 for (const [voiceSwitch, avatar] of Object.entries(avatarConfigMap)) {
   const nameHash = avatarExcelConfig[avatar]?.nameTextMapHash
-  const name = nameHash && textMaps['English(US)'][nameHash]
+  const name = nameHash && avatarSpeakerNames.get(avatarExcelConfig[avatar].id)
   if (name) {
     speakerNameMap.set(normalizeVoiceName(voiceSwitch), name)
     // Also map the suffix of voice switch names so that bare directory
@@ -341,7 +362,7 @@ for (const [voiceSwitch, avatar] of Object.entries(avatarConfigMap)) {
 // to the config key suffix so that filenames like
 // `vo_neuvillette_teamJoin_01.wem` still resolve to a display name.
 for (const [key, avatarId] of Object.entries(avatarExcelConfig)) {
-  const name = textMaps['English(US)'][avatarId.nameTextMapHash]
+  const name = avatarSpeakerNames.get(avatarId.id)
   if (!name) continue
   const suffix = key.replace(/^ConfigAvatar_/i, '')
   if (suffix && suffix !== key) {
@@ -365,7 +386,9 @@ for (const { voiceSwitch, nameTextMapHash } of gcgCharExcelConfigData) {
 // BeyondAvatarVoiceExcelConfigData maps non-playable character voice
 // switches (e.g. Beyd_Boy_A) to display names.
 const beyondAvatarVoice = await readJSON<BeyondAvatarVoiceConfig>('GenshinData/ExcelBinOutput/BeyondAvatarVoiceExcelConfigData.json')
-for (const { LNLKEAFOMKI: voiceSwitch, nameTextMapHash } of beyondAvatarVoice) {
+for (const record of beyondAvatarVoice) {
+  const { nameTextMapHash } = record
+  const voiceSwitch = beyondVoiceSwitch(record)
   const name = textMaps['English(US)'][nameTextMapHash]
   if (name && voiceSwitch) {
     speakerNameMap.set(normalizeVoiceName(voiceSwitch), name)
@@ -418,7 +441,6 @@ const speakerFromFilename = (filename: string) => {
 
 console.log('Reading GenshinData/ExcelBinOutput/FettersExcelConfigData.json')
 
-const fettersExcelConfigData = await readJSON<FettersExcelConfig>('GenshinData/ExcelBinOutput/FettersExcelConfigData.json')
 const fettersTextHashMap = Object.fromEntries(fettersExcelConfigData.map(({ voiceFile, avatarId, voiceFileTextTextMapHash }) => [`${voiceFile}_${avatarId}`, { voiceFileTextTextMapHash }]))
 
 console.log('Reading GenshinData/ExcelBinOutput/GCGTalkDetailExcelConfigData.json')
@@ -433,17 +455,7 @@ const gcgTutorialTextHashMap = Object.fromEntries(gcgTutorialTextExcelConfigData
 
 console.log('Reading GenshinData/ExcelBinOutput/ReminderExcelConfigData.json')
 const reminderExcelConfigData = await readJSON<ReminderExcelConfigData>('GenshinData/ExcelBinOutput/ReminderExcelConfigData.json')
-const reminderTextHashMap = Object.fromEntries(reminderExcelConfigData.map(({
-  id,
-  BPKEKEBFEIG: oldContentTextMapHash,
-  POJENBHKMAD: oldSpeakerTextMapHash,
-  KNLCFFIONAH: contentTextMapHash,
-  GBINHFPCCLJ: speakerTextMapHash
-}) => [id, {
-  // The logical fields are unchanged; only their obfuscated names rotated in 7.0.
-  contentTextMapHash: contentTextMapHash ?? oldContentTextMapHash,
-  speakerTextMapHash: speakerTextMapHash ?? oldSpeakerTextMapHash
-}]))
+const reminderTextHashMap = Object.fromEntries(reminderExcelConfigData.map(record => [record.id, reminderHashes(record)]))
 
 console.log('Matching...')
 
@@ -494,7 +506,7 @@ for (const voice of Object.values(voiceMap)) {
       } || {}
       if (nameTextMapHash) {
         // TODO: Fix this
-        const speaker = textMaps['English(US)'][nameTextMapHash]
+        const speaker = (id !== undefined && avatarSpeakerNames.get(id)) || textMaps['English(US)'][nameTextMapHash]
         if (speaker) {
           voice.speaker = speaker
         }
@@ -563,14 +575,20 @@ for (const voice of Object.values(voiceMap)) {
   voice.speaker = normalizeSpeaker(voice.speaker)
 }
 
+if (process.env.VOICE_PREVIOUS_RESULT_PATH) {
+  const restored = await restorePreviousAudioAliases(voiceMap, process.env.VOICE_PREVIOUS_RESULT_PATH)
+  console.log(`Restored ${restored} historical paths through identical current audio with explicit provenance`)
+}
+
 console.log('Writing result.json')
 
-await writeFile('result.json', JSON.stringify(voiceMap))
+await writeFile(RESULT_JSON_PATH, JSON.stringify(voiceMap))
 
-await updateStats(voiceMap, 'readme.md')
+if (process.env.VOICE_RESULT_PATH) await copyFile('readme.md', README_PATH)
+await updateStats(voiceMap, README_PATH)
 
 const metadata = Object.entries(voiceMap)
-  .map(([, { filename, transcription, language, speaker, talkRoleType: speaker_type, voiceConfigs, inGameFilename }]) => {
+  .map(([, { filename, transcription, language, speaker, talkRoleType: speaker_type, voiceConfigs, inGameFilename, metadataProvenance }]) => {
     const [{ gameTrigger = '' } = {}] = voiceConfigs
     return JSON.stringify({
       filename,
@@ -580,7 +598,8 @@ const metadata = Object.entries(voiceMap)
       speaker_type,
       gameTrigger,
       inGameFilename,
-      voiceConfigs
+      voiceConfigs,
+      ...(metadataProvenance ? { metadataProvenance } : {})
     })
   })
   .join('\n')
@@ -600,7 +619,7 @@ language:
 pretty_name: Genshin Voice
 ---`
 
-await copyReadme('readme.md', join(RESULT_PATH, 'README.md'), huggingfaceMetadata)
+await copyReadme(README_PATH, join(RESULT_PATH, 'README.md'), huggingfaceMetadata)
 
 type GameTrigger = 'Fetter' | 'Dialog' | 'Card' | 'DungeonReminder' | 'Costume' | 'JoinTeam' | 'Gacha' | 'WeatherMonologue' | 'AnimatorEvent'
 
@@ -611,6 +630,7 @@ type VoiceConfig = {
 }
 
 type Voice = {
+  metadataProvenance?: AudioAliasProvenance
   inGameFilename: string
   filename: string
   language: typeof LANGUAGES[number] | ''
@@ -782,6 +802,8 @@ type ReminderExcelConfigData = {
   POJENBHKMAD?: number
   KNLCFFIONAH?: number
   GBINHFPCCLJ?: number
+  BDCNKAONHBH?: number
+  HNDLKHJFLNF?: number
 }[]
 
 type DialogExcelConfig = (Omit<Dialog, 'id'> & {
@@ -795,7 +817,9 @@ type NewFormatVoiceMap = Record<string, Record<string, unknown>>
 type BeyondAvatarVoiceConfig = {
   id: number
   KKLOIGKMBAD: number
-  LNLKEAFOMKI: string
+  LNLKEAFOMKI?: string
+  KAHPDPBMDLC?: string
+  KJBBNGFMIBE?: string
   nameTextMapHash: number
 }[]
 

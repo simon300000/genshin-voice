@@ -109,6 +109,8 @@
   "include": [
     "download.ts",
     "index.ts",
+    "voice-schema.ts",
+    "previous-audio-alias.ts",
     "update.ts"
   ],
   "exclude": [
