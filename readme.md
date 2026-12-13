@@ -1,6 +1,6 @@
 # Genshin Voice
 
-Game version: `7.1.0`
+Game version: `7.2.0`
 
 Genshin Voice is a dataset of voice lines from the popular game [Genshin Impact](https://genshin.hoyoverse.com/).
 
@@ -11,15 +11,15 @@ ModelScope [Genshin-Voice](https://modelscope.cn/datasets/simono/genshin-voice)
 Per-speaker downloads are grouped by language and ZIP size. Browse every archive in the [ZIP index](speaker-archives/README.md).
 
 <!-- STATS -->
-Last update at `2026-10-07`
+Last update at `2026-12-12`
 
-`678073` wavs
+`697168` wavs
 
-`4108` without speaker (1%)
+`3582` without speaker (1%)
 
-`35371` without transcription (5%)
+`35451` without transcription (5%)
 
-`1108` without inGameFilename (0%)
+`1110` without inGameFilename (0%)
 <!-- STATS_END -->
 
 ## Dataset Details

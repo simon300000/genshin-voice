@@ -1,6 +1,6 @@
-import { join, basename } from 'path'
+import { join, basename, relative } from 'path'
 import { copyFile, writeFile } from 'fs/promises'
-import { reminderHashes, beyondVoiceSwitch, currentVoiceFormat, currentVoiceArgument, currentTalkDialogs, selectAvatarVoiceRows, avatarSpeakerLabel, type CurrentTalk } from './voice-schema.js'
+import { packageLanguage, reminderHashes, beyondVoiceSwitch, currentVoiceFormat, currentVoiceArgument, currentTalkDialogs, selectAvatarVoiceRows, avatarSpeakerLabel, type CurrentTalk } from './voice-schema.js'
 import { restorePreviousAudioAliases, type AudioAliasProvenance } from './previous-audio-alias.js'
 
 import { encodeFNV64, findJSON, findWAV, readJSON, readJSONs, readTextMap, updateStats, copyReadme } from './hoyo-voice-extractor/index.js'
@@ -56,7 +56,7 @@ const readVoiceMap = async (maps: VoiceMap) => {
   const voiceMaps = Object.values(maps).filter(v => typeof v !== 'string') as (OldVoice | GoodVoice)[]
   for (const voice of voiceMaps.map(convertOldVoice)) {
     if ('sourceNames' in voice) {
-      const { guid, gameTrigger, gameTriggerArgs, sourceNames = [] } = voice
+      const { guid, gameTrigger, gameTriggerArgs = 0, sourceNames = [] } = voice
       for (const { sourceFileName, avatarName } of sourceNames) {
         for (const language of LANGUAGES) {
           const fileName = `${language}\\${sourceFileName}`
@@ -163,7 +163,7 @@ const isGameTrigger = (value: unknown): value is GameTrigger =>
 const readTalk = async (talk: Talk | ObfuscatedTalk | NewObfuscatedTalk | CurrentTalk | {}) => {
   if ('dialogList' in talk) {
     for (const { id, ...dialog } of talk.dialogList) {
-      dialogMap.set(id, { id, ...dialog })
+      dialogMap.set(id, { id, ...dialog, talkRole: { ...dialog.talkRole, type: dialog.talkRole.type ?? 'TALK_ROLE_NONE' } })
     }
   } else if ('PCIAMAFDDAA' in talk) {
     for (const dialog of currentTalkDialogs(talk)) {
@@ -522,8 +522,11 @@ for (const voice of Object.values(voiceMap)) {
     }
     if (gameTrigger === 'Card') {
       if (avatarName) {
-        const charNameHash = gcgCharNameHashMap[avatarName.toLowerCase()] || avatarConfigMap[avatarName.toLowerCase()] && avatarExcelConfig[avatarConfigMap[avatarName.toLowerCase()]].nameTextMapHash
-        const charName = textMaps['English(US)'][charNameHash]
+        const key = avatarName.toLowerCase()
+        const avatar = avatarExcelConfig[avatarConfigMap[key]]
+        const charNameHash = gcgCharNameHashMap[key] || avatar?.nameTextMapHash
+        const charName = avatar && charNameHash === avatar.nameTextMapHash
+          ? avatarSpeakerNames.get(avatar.id) : textMaps['English(US)'][charNameHash]
         if (charName) {
           voice.speaker = charName
         }
@@ -576,8 +579,13 @@ for (const voice of Object.values(voiceMap)) {
 }
 
 if (process.env.VOICE_PREVIOUS_RESULT_PATH) {
-  const restored = await restorePreviousAudioAliases(voiceMap, process.env.VOICE_PREVIOUS_RESULT_PATH)
-  console.log(`Restored ${restored} historical paths through identical current audio with explicit provenance`)
+  const restored = await restorePreviousAudioAliases(voiceMap, process.env.VOICE_PREVIOUS_RESULT_PATH, process.env.VOICE_VERIFIED_WEM_PATH)
+  console.log(`Restored ${restored} historical paths through identical audio with explicit provenance`)
+}
+
+// Alias recovery needs empty language fields to identify unmatched audio.
+for (const voice of Object.values(voiceMap)) {
+  voice.language ||= packageLanguage(relative(WAV_PATH, voice.filename), LANGUAGES)
 }
 
 console.log('Writing result.json')
@@ -804,6 +812,8 @@ type ReminderExcelConfigData = {
   GBINHFPCCLJ?: number
   BDCNKAONHBH?: number
   HNDLKHJFLNF?: number
+  contentTextMapHash?: number
+  speakerTextMapHash?: number
 }[]
 
 type DialogExcelConfig = (Omit<Dialog, 'id'> & {
@@ -820,6 +830,7 @@ type BeyondAvatarVoiceConfig = {
   LNLKEAFOMKI?: string
   KAHPDPBMDLC?: string
   KJBBNGFMIBE?: string
+  OLFPLDKBKDH?: string
   nameTextMapHash: number
 }[]
 

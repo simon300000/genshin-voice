@@ -1,3 +1,8 @@
+export function packageLanguage<T extends string>(relativeWav: string, languages: readonly T[]): T | '' {
+  const [folder, file] = relativeWav.split(/[\\/]/)
+  return file ? languages.find(language => language === folder) ?? '' : ''
+}
+
 type ReminderHashes = {
   BPKEKEBFEIG?: number
   POJENBHKMAD?: number
@@ -5,20 +10,23 @@ type ReminderHashes = {
   GBINHFPCCLJ?: number
   BDCNKAONHBH?: number
   HNDLKHJFLNF?: number
+  contentTextMapHash?: number
+  speakerTextMapHash?: number
 }
 
-// Confirmed against shared IDs in the 7.0 and 7.1 authored configs.
+// Confirmed against shared IDs in the 7.0 through 7.2 authored configs.
 // Nullish fallback preserves explicit zero hashes and empty voice switches.
 export const reminderHashes = (record: ReminderHashes) => ({
-  contentTextMapHash: record.BDCNKAONHBH ?? record.KNLCFFIONAH ?? record.BPKEKEBFEIG,
-  speakerTextMapHash: record.HNDLKHJFLNF ?? record.GBINHFPCCLJ ?? record.POJENBHKMAD
+  contentTextMapHash: record.contentTextMapHash ?? record.BDCNKAONHBH ?? record.KNLCFFIONAH ?? record.BPKEKEBFEIG,
+  speakerTextMapHash: record.speakerTextMapHash ?? record.HNDLKHJFLNF ?? record.GBINHFPCCLJ ?? record.POJENBHKMAD
 })
 
 export const beyondVoiceSwitch = (record: {
   LNLKEAFOMKI?: string
   KAHPDPBMDLC?: string
   KJBBNGFMIBE?: string
-}) => record.KJBBNGFMIBE ?? record.KAHPDPBMDLC ?? record.LNLKEAFOMKI
+  OLFPLDKBKDH?: string
+}) => record.OLFPLDKBKDH ?? record.KJBBNGFMIBE ?? record.KAHPDPBMDLC ?? record.LNLKEAFOMKI
 
 export const currentVoiceFormat = {
   array: 'GLDBLKKLJHP', file: 'CFIKOCLOKGH', trigger: 'NLGBEEIGDJP',

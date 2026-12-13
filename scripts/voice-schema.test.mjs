@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reminderHashes, beyondVoiceSwitch, currentVoiceFormat, currentVoiceArgument, currentTalkDialogs, selectAvatarVoiceRows, avatarSpeakerLabel } from '../voice-schema.js'
+import { packageLanguage, reminderHashes, beyondVoiceSwitch, currentVoiceFormat, currentVoiceArgument, currentTalkDialogs, selectAvatarVoiceRows, avatarSpeakerLabel } from '../voice-schema.js'
+
+test('only the direct WAV package directory supplies missing language', () => {
+  const languages = ['Chinese', 'Japanese', 'English(US)', 'Korean']
+  assert.equal(packageLanguage('English(US)\\1234\\sample.wav', languages), 'English(US)')
+  assert.equal(packageLanguage('Korean/sample.wav', languages), 'Korean')
+  assert.equal(packageLanguage('unknown/Japanese/sample.wav', languages), '')
+  assert.equal(packageLanguage('sample.wav', languages), '')
+})
 
 test('Reminder 1003 keeps the authored speaker and text through schema rotation', () => {
   const expected = { contentTextMapHash: 885979352, speakerTextMapHash: 2133775568 }
   for (const record of [
     { BPKEKEBFEIG: 885979352, POJENBHKMAD: 2133775568 },
     { KNLCFFIONAH: 885979352, GBINHFPCCLJ: 2133775568 },
-    { BDCNKAONHBH: 885979352, HNDLKHJFLNF: 2133775568 }
+    { BDCNKAONHBH: 885979352, HNDLKHJFLNF: 2133775568 },
+    { contentTextMapHash: 885979352, speakerTextMapHash: 2133775568 }
   ]) assert.deepEqual(reminderHashes(record), expected)
 })
 
@@ -15,11 +24,14 @@ test('current explicit zero and empty values do not fall back to stale fields', 
   assert.deepEqual(reminderHashes({ BDCNKAONHBH: 0, HNDLKHJFLNF: 0, KNLCFFIONAH: 1, GBINHFPCCLJ: 2 }),
     { contentTextMapHash: 0, speakerTextMapHash: 0 })
   assert.equal(beyondVoiceSwitch({ KJBBNGFMIBE: '', KAHPDPBMDLC: 'Switch_Beyd_Boy_A' }), '')
+  assert.deepEqual(reminderHashes({ contentTextMapHash: 0, speakerTextMapHash: 0, BDCNKAONHBH: 1, HNDLKHJFLNF: 2 }),
+    { contentTextMapHash: 0, speakerTextMapHash: 0 })
+  assert.equal(beyondVoiceSwitch({ OLFPLDKBKDH: '', KJBBNGFMIBE: 'Switch_Beyd_Boy_A' }), '')
   assert.deepEqual(reminderHashes({}), { contentTextMapHash: undefined, speakerTextMapHash: undefined })
 })
 
 test('Beyond avatar 1 resolves the same authored switch in all supported versions', () => {
-  for (const key of ['LNLKEAFOMKI', 'KAHPDPBMDLC', 'KJBBNGFMIBE']) {
+  for (const key of ['LNLKEAFOMKI', 'KAHPDPBMDLC', 'KJBBNGFMIBE', 'OLFPLDKBKDH']) {
     assert.equal(beyondVoiceSwitch({ [key]: 'Switch_Beyd_Boy_A' }), 'Switch_Beyd_Boy_A')
   }
 })

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
@@ -38,7 +39,38 @@ test('restoration requires historical FNV identity and exact current bytes, neve
     assert.equal(voices[id].inGameFilename, oldPath)
     assert.equal(voices[id].metadataProvenance.method, 'identical-audio-current-authored-alias')
     assert.equal(voices.current, current)
+    // A changed basename can still match the same single authored dialog.
+    const renamed = 'Chinese\\legacy\\renamed.wem'
+    const renamedID = `${encodeFNV64(renamed)}.wav`
+    const filename = join(dir, renamedID)
+    await writeFile(filename, 'identical test audio')
+    const voiceConfigs = [{ gameTrigger: 'Dialog', gameTriggerArgs: 42 }]
+    const prior = JSON.stringify({ [renamedID]: { ...voice, filename, inGameFilename: renamed, voiceConfigs, speaker: 'Prior' } })
+    await writeFile(previous, prior)
+    const blank = { ...unresolved, filename }
+    const rows = { [renamedID]: blank, current: { ...current, voiceConfigs } }
+    assert.equal(await restorePreviousAudioAliases(rows, previous), 1)
+    assert.equal(rows[renamedID].speaker, 'Katheryne')
+    rows[renamedID] = blank
     await writeFile(newFile, 'different audio')
+    assert.equal(await restorePreviousAudioAliases(rows, previous), 0)
+
+    const hash = data => createHash('sha256').update(data).digest('hex')
+    const evidence = join(dir, 'evidence.json')
+    const source = { language: 'Chinese', size: 12, wemSHA256: hash('identicalWEM') }
+    const entry = { previous: source, current: { ...source }, wavSHA256: hash('identical test audio') }
+    const save = () => writeFile(evidence, JSON.stringify({ previousResultSHA256: hash(prior), entries: { [renamedID]: entry } }))
+    await save()
+    assert.equal(await restorePreviousAudioAliases(rows, previous, evidence), 1)
+    assert.equal(rows[renamedID].speaker, 'Prior')
+    assert.equal(rows[renamedID].metadataProvenance.method, 'identical-wem-historical-annotation')
+    rows[renamedID] = blank
+    entry.current.wemSHA256 = hash('other')
+    await save()
+    assert.equal(await restorePreviousAudioAliases(rows, previous, evidence), 0)
+    await writeFile(previous, JSON.stringify({ [id]: { ...voice, inGameFilename: oldPath } }))
+    await assert.rejects(restorePreviousAudioAliases(rows, previous, evidence), /different previous result/)
+
     voices[id] = unresolved
     assert.equal(await restorePreviousAudioAliases(voices, previous), 0)
     assert.equal(voices[id], unresolved)
